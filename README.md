@@ -4,12 +4,12 @@
 > Orijinal LexUDF'e ek olarak **Taslaklarım** sekmesi (kendi dilekçelerinizi yazıp kaydetme)
 > ve UYAP Portal'daki LexUDF düğmesinde taslak menüsü içerir.
 >
-> **İndirip kurmak:** sağdaki **Releases** bölümünden en son `LexUDF-...-yuklenecek.zip`
-> dosyasını indirin, bir klasöre açın; Chrome'da `chrome://extensions` → **Geliştirici modu**
+> **İndirip kurmak:** [`indir/LexUDF-yuklenecek.zip`](indir/LexUDF-yuklenecek.zip) dosyasını
+> açıp sağ üstteki indirme düğmesine basın, zip'i bir klasöre açın; Chrome'da `chrome://extensions` → **Geliştirici modu**
 > → **Paketlenmemiş öğe yükle** → açtığınız klasörü seçin. (Mağazadaki LexUDF'i kapatın.)
 >
 > **Claude becerisi:** `claude-beceri/udf/` — Claude'un .udf dosyalarını okuyup
-> oluşturabilmesi için. Releases'taki `udf.skill` dosyası Claude'a beceri olarak eklenebilir.
+> oluşturabilmesi için. [`indir/udf.skill`](indir/udf.skill) dosyası Claude'a beceri olarak eklenebilir.
 
 
 Chrome Web Store eklentisi. UYAP uyumlu `.udf` dilekçe ve belge taslakları
