@@ -23,6 +23,15 @@ Mağaza paketine girmez (planlama dosyasıdır).
   - Yeni izin gerekmez (aynı host), veri toplanmaz.
 - **Durum:** planlandı, başlanmadı.
 
+### Erişimi açık olmayan dosyalar için toplu talep
+- **İstenen:** Portal'daki dosya listesinde erişim yetkisi olmayan dosyaları tespit edip
+  her biri için "Dosyaya Erişim Yetkisi Talebi" taslağından UDF üretmek; "gönderime hazır"
+  listesinde toplamak.
+- **Gerekli:** ilgili Portal sayfasının yapısı (erişimsiz dosyanın nasıl göründüğü) — henüz alınmadı.
+- **Sınır:** e-imza ve gönderim avukat tarafından UYAP'ın imza uygulamasıyla yapılır;
+  eklenti imzalamaz, kendiliğinden göndermez.
+- **Durum:** planlandı, sayfa yapısı bekleniyor.
+
 ## Bitti
 
 - (yok — biten iş `releases/DEĞİŞİKLİKLER-*.md` dosyalarında izlenir)

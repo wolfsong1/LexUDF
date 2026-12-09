@@ -7,6 +7,7 @@ import { findUnresolved, listPlaceholders } from './core/placeholders.js';
 import { createZipBlob } from './core/zip.js';
 import { shortPartForFilename } from './core/utils.js';
 import { initProfiles } from './core/profiles.js';
+import { initTaslaklar } from './taslaklar/panel.js';
 import { OTOFILL_KEY, OTOFILL_ISTEK_KEY, OTOFILL_DURUM_KEY } from './core/icraOtofill.js';
 
 const $ = id => document.getElementById(id);
@@ -141,6 +142,25 @@ goBtn.addEventListener('click', async () => {
 });
 
 toggleFormGroups();
+
+// Sekmeler: Matbu Şablonlar | Taslaklarım (son seçilen sekme hatırlanır)
+{
+  const sekmeler = { matbu: [$('sekmeMatbu'), $('matbuPanel')], taslak: [$('sekmeTaslak'), $('taslakPanel')] };
+  const goster = (ad) => {
+    for (const [k, [btn, panel]] of Object.entries(sekmeler)) {
+      if (!btn || !panel) continue;
+      btn.classList.toggle('active', k === ad);
+      panel.style.display = k === ad ? 'block' : 'none';
+    }
+    try { localStorage.setItem('lexudfSekme', ad); } catch {}
+  };
+  sekmeler.matbu[0]?.addEventListener('click', () => goster('matbu'));
+  sekmeler.taslak[0]?.addEventListener('click', () => goster('taslak'));
+  let son = 'matbu';
+  try { son = localStorage.getItem('lexudfSekme') === 'taslak' ? 'taslak' : 'matbu'; } catch {}
+  goster(son);
+}
+initTaslaklar().catch(err => console.error('Taslaklar yüklenemedi:', err));
 initProfiles().catch(err => console.error('Profiller yüklenemedi:', err));
 
 // UYAP otomatik doldurma (deneme): istek-yanıt modeliyle çalışır.
