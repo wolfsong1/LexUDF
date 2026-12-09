@@ -485,9 +485,14 @@
           <tr><td><code>İMZA: Av. Ad Soyad</code></td><td>imza bloğu + "e-imzalıdır"</td></tr>
           <tr><td>boş satır</td><td>araya boşluk</td></tr>
           <tr><td><code>**kalın**</code> <code>*italik*</code> <code>__altı çizili__</code></td><td>satır içi biçim</td></tr>
-          <tr><td><code>[Esas No]</code></td><td>doldurulacak alan. [Avukat Adı], [Baro Sicil], [Vergi Dairesi], [Büro Adresi], [Bugün] profilden gelir.</td></tr>
+          <tr><td><code>[Esas No]</code></td><td>doldurulacak alan. Portal'da dosyadan gelenler: [Makam], [Mahkeme], [Esas No], [Soruşturma No], [Müvekkil], [Taraf Sıfatı], [Karşı Taraf], [Vekil Sıfatı]. Profilden: [Avukat Adı], [Baro Sicil], [Bugün]. Diğerleri indirirken sorulur.</td></tr>
         </table>
       </details>
+      <div class="checkbox-group" style="margin-top:10px;">
+        <input type="checkbox" id="taslakPortal" checked>
+        <label for="taslakPortal">UYAP Portal'daki LexUDF düğmesinde göster</label>
+      </div>
+      <div class="hint">İşaretliyse dosyayı Portal'da açıp LexUDF düğmesine bastığınızda bu taslak listede çıkar; [Makam], [Esas No], [Müvekkil] gibi alanlar dosyadan dolar.</div>
       <div class="btn-row">
         <button type="button" class="btn-save" id="taslakKaydet">Taslağı Kaydet</button>
       </div>

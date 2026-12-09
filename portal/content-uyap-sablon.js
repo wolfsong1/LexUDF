@@ -1046,6 +1046,287 @@ async function generateUdfDocument(data) {
   }
 }
 
+// --- 9b. TASLAKLARIM (kullanıcının kendi dilekçeleri) ---
+// Paneldeki "Taslaklarım" sekmesinde "Portal düğmesinde göster" işaretli taslaklar,
+// LexUDF düğmesine basınca açılan menüde listelenir. Seçilen taslaktaki [Alan]'lar
+// açık dosyadan (mahkeme/başsavcılık, dosya no, taraflar) ve avukat profilinden doldurulur;
+// sayfadan okunamayan alanlar küçük bir formda sorulur. Hiçbir şey gönderilmez, yalnız indirilir.
+// LEXUDF-TASLAK:BAŞ  (js/core/markup.js ile aynı; npm test "taslak paritesi" sapmayı yakalar)
+const TASLAK_INDENT = '25.51181';
+const TASLAK_INLINE = /(\*\*.+?\*\*|__.+?__|(?<![*\p{L}\p{N}])\*(?!\s).+?(?<!\s)\*(?![*\p{L}\p{N}]))/gu;
+const TASLAK_KORU = { '*': '', '_': '', '|': '' };
+
+function taslakInlineRuns(s, base) {
+  base = base || {};
+  s = s.replace(/\\([*_|])/g, (_, c) => TASLAK_KORU[c]);
+  const out = [];
+  let pos = 0;
+  for (const m of s.matchAll(TASLAK_INLINE)) {
+    if (m.index > pos) out.push({ text: s.slice(pos, m.index), attrs: { ...base } });
+    const tok = m[0];
+    const attrs = { ...base };
+    let inner;
+    if (tok.startsWith('**')) { attrs.bold = 'true'; inner = tok.slice(2, -2); }
+    else if (tok.startsWith('__')) { attrs.underline = 'true'; inner = tok.slice(2, -2); }
+    else { attrs.italic = 'true'; inner = tok.slice(1, -1); }
+    out.push({ text: inner, attrs });
+    pos = m.index + tok.length;
+  }
+  if (pos < s.length) out.push({ text: s.slice(pos), attrs: { ...base } });
+  for (const r of out) r.text = r.text.replace(//g, '*').replace(//g, '_').replace(//g, '|');
+  const dolu = out.filter(r => r.text);
+  return dolu.length ? dolu : [{ text: '', attrs: { ...base } }];
+}
+
+function taslakParse(markup) {
+  const src = String(markup == null ? '' : markup).replace(/\r\n/g, '\n').replace(/\\\n/g, '\u0000');
+  const lines = src.split('\n').map(l => l.replace(/\u0000/g, '\n'));
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  const paras = [];
+  const P = (p, runs) => paras.push({ p, runs: runs.filter(r => r.text !== '') });
+  const appendNewline = () => {
+    const last = paras[paras.length - 1];
+    if (last && last.runs.length) { last.runs[last.runs.length - 1].text += '\n'; return true; }
+    return false;
+  };
+  const sp = { LineSpacing: '0.5' };
+  for (const raw of lines) {
+    const s = raw.trim();
+    if (!s) {
+      if (!appendNewline()) P({ Alignment: '3', ...sp }, [{ text: '\n', attrs: {} }]);
+      continue;
+    }
+    let m;
+    if (s.startsWith('= ')) {
+      P({ Alignment: '1', ...sp }, taslakInlineRuns(s.slice(2) + '\n', { bold: 'true' }));
+    } else if ((m = s.match(/^@(\d)? (.*)$/))) {
+      const body = m[2];
+      const i = body.indexOf('|');
+      const label = (i >= 0 ? body.slice(0, i) : body).trim();
+      const value = (i >= 0 ? body.slice(i + 1) : '').trim();
+      const lab = label + (m[1] ? '\t'.repeat(+m[1]) : (label.length < 8 ? '\t\t' : '\t')) + ': ';
+      if (value) P({ Alignment: '3', ...sp }, [{ text: lab, attrs: { bold: 'true' } }, ...taslakInlineRuns(value + '\n')]);
+      else P({ Alignment: '3', ...sp }, [{ text: lab.trimEnd() + '\n', attrs: { bold: 'true' } }]);
+    } else if (s.startsWith('## ')) {
+      P({ Alignment: '3', ...sp }, taslakInlineRuns(s.slice(3) + '\n', { bold: 'true', underline: 'true' }));
+    } else if (s.startsWith('>> ')) {
+      P({ Alignment: '2', ...sp }, taslakInlineRuns(s.slice(3) + '\n'));
+    } else if (s.startsWith('<< ')) {
+      P({ Alignment: '0', ...sp }, taslakInlineRuns(s.slice(3) + '\n'));
+    } else if (/^İMZA:/i.test(s) || /^IMZA:/i.test(s)) {
+      let name = s.slice(s.indexOf(':') + 1).trim();
+      if (!name.startsWith('Av.')) name = 'Av. ' + name;
+      P({ Alignment: '2', ...sp }, [{ text: '\n', attrs: {} }]);
+      P({ Alignment: '2', ...sp }, [{ text: name + '\n', attrs: {} }]);
+      P({ Alignment: '2', ...sp }, [{ text: 'e-imzalıdır\n', attrs: {} }]);
+    } else if (/^(-|•|\d+[.)])\s/.test(s)) {
+      P({ Alignment: '3', LeftIndent: TASLAK_INDENT, ...sp }, taslakInlineRuns(s + '\n'));
+    } else {
+      P({ Alignment: '3', FirstLineIndent: TASLAK_INDENT, ...sp }, taslakInlineRuns(s + '\n', { resolver: 'hvl-default' }));
+    }
+  }
+  return paras;
+}
+
+function taslakToXml(markup, font) {
+  const doc = createUdfDocument(font || CONFIG.FONT_DEFAULT);
+  for (const { p, runs } of taslakParse(markup)) doc.addPara(p, runs.length ? runs : [{ text: '\n', attrs: {} }]);
+  return doc.toXml();
+}
+
+const TASLAK_TOKEN = /\[([^\[\]\n]+)\]/g;
+const taslakNorm = s => String(s).trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr')
+  .replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u');
+
+function taslakAlanlariListele(markup) {
+  const seen = new Map();
+  for (const m of String(markup || '').matchAll(TASLAK_TOKEN)) {
+    const k = taslakNorm(m[1]);
+    if (!seen.has(k)) seen.set(k, m[1].trim());
+  }
+  return [...seen.values()];
+}
+
+function taslakDoldur(markup, values) {
+  const map = new Map(Object.entries(values || {}).map(([k, v]) => [taslakNorm(k), v]));
+  return String(markup || '').replace(TASLAK_TOKEN, (whole, name) => {
+    const k = taslakNorm(name);
+    return map.has(k) && String(map.get(k)).trim() !== '' ? String(map.get(k)) : whole;
+  });
+}
+// LEXUDF-TASLAK:BİT
+
+// "İSTANBUL 5. ASLİYE HUKUK MAHKEMESİ" -> "İSTANBUL 5. ASLİYE HUKUK MAHKEMESİNE"
+// "YALOVA CUMHURİYET BAŞSAVCILIĞI" -> "... BAŞSAVCILIĞINA"; bilinmeyen biçim olduğu gibi kalır.
+function taslakMakam(ad) {
+  const t = turkishUpper(String(ad || '').replace(/\s+/g, ' ').trim()).replace(/\.$/, '');
+  if (!t) return '';
+  if (/(NE|NA)$/.test(t) && /(MAHKEMESİNE|BAŞSAVCILIĞINA|MÜDÜRLÜĞÜNE|DAİRESİNE|BAŞKANLIĞINA)$/.test(t)) return t;
+  if (/(MAHKEMESİ|DAİRESİ)$/.test(t)) return t + 'NE';
+  if (/(BAŞSAVCILIĞI|BAŞKANLIĞI|SAVCILIĞI)$/.test(t)) return t + 'NA';
+  if (/MÜDÜRLÜĞÜ$/.test(t)) return t + 'NE';
+  return t;
+}
+
+// Açık dosyadan doldurulabilen alanlar (adlar harf/Türkçe karakter duyarsız eşleşir)
+function taslakSayfaAlanlari(data, profil) {
+  const up = turkishUpper;
+  const mvk = data.muvekkiller || [];
+  const karsi = data.karsi_taraflar || [];
+  const benzersiz = arr => [...new Set(arr.filter(Boolean))];
+  const unvan = decideUnvan(mvk, data.taraflar, data.isCBS ? 'MÜDAFİ' : 'VEKİLİ');
+  const mahkeme = data.mahkeme && data.mahkeme !== 'Tespit Edilemedi' ? data.mahkeme : '';
+  const no = data.dosya_no && data.dosya_no !== 'Tespit Edilemedi' ? data.dosya_no : '';
+  const bugun = data.tarih || '';
+  const avukat = (profil && profil.adSoyad) || (data.avukat_adi ? up(data.avukat_adi) : '');
+  return {
+    'Makam': taslakMakam(mahkeme),
+    'Mahkeme': up(mahkeme),
+    'Esas No': no, 'Dosya No': no, 'Soruşturma No': no,
+    'Müvekkil': benzersiz(mvk.map(m => up(m.adi))).join(', '),
+    'Taraf Sıfatı': benzersiz(mvk.map(m => up(m.rol))).join(', '),
+    'Karşı Taraf': benzersiz(karsi.map(m => up(m.adi))).join(', '),
+    'Karşı Taraf Sıfatı': benzersiz(karsi.map(m => up(m.rol))).join(', '),
+    'Unvan': unvan,
+    'Vekil Sıfatı': unvan === 'MÜDAFİ' ? 'MÜDAFİ' : 'VEKİLİ',
+    'Avukat Adı': avukat,
+    'Baro Sicil': (profil && profil.baro) || '',
+    'Vergi Dairesi': (profil && profil.vergi) || '',
+    'Büro Adresi': (profil && profil.adres) || '',
+    'Bugün': bugun
+  };
+}
+
+async function taslakDepoOku() {
+  try {
+    if (!chrome || !chrome.storage || !chrome.storage.local) return { taslaklar: [], profil: {}, degerler: {} };
+    const r = await chrome.storage.local.get(['kullaniciTaslaklari', 'avukatlarListesi', 'aktifAvukatIndex', 'taslakDegerleri']);
+    const liste = Array.isArray(r.avukatlarListesi) ? r.avukatlarListesi : [];
+    return {
+      taslaklar: (Array.isArray(r.kullaniciTaslaklari) ? r.kullaniciTaslaklari : []).filter(t => t && t.portal !== false && t.metin),
+      profil: liste[r.aktifAvukatIndex] || liste[0] || {},
+      degerler: (r.taslakDegerleri && typeof r.taslakDegerleri === 'object') ? r.taslakDegerleri : {}
+    };
+  } catch (e) { return { taslaklar: [], profil: {}, degerler: {} }; }
+}
+
+function taslakMenuKapat() {
+  const m = document.getElementById('lexudf-taslak-menu');
+  if (m) m.remove();
+  document.removeEventListener('mousedown', taslakMenuDisTik, true);
+}
+function taslakMenuDisTik(e) {
+  const m = document.getElementById('lexudf-taslak-menu');
+  if (m && !m.contains(e.target) && !e.target.closest('.uyap-sablon-indir-btn')) taslakMenuKapat();
+}
+
+function taslakMenuKonumla(menu, button) {
+  const r = button.getBoundingClientRect();
+  menu.style.top = Math.min(window.innerHeight - 40, r.bottom + 6) + 'px';
+  menu.style.left = Math.max(8, Math.min(window.innerWidth - 330, r.left)) + 'px';
+}
+
+// Menü: "Boş dilekçe" (eski davranış) + portal işaretli taslaklar.
+function taslakMenuGoster(button, taslaklar, onBos, onTaslak) {
+  taslakMenuKapat();
+  const menu = document.createElement('div');
+  menu.id = 'lexudf-taslak-menu';
+  menu.className = 'lexudf-taslak-menu';
+  const baslik = document.createElement('div');
+  baslik.className = 'lexudf-taslak-baslik';
+  baslik.textContent = 'LexUDF — hangi dilekçe?';
+  menu.appendChild(baslik);
+  const ekle = (metin, alt, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lexudf-taslak-oge';
+    b.textContent = metin;
+    if (alt) { const s = document.createElement('small'); s.textContent = alt; b.appendChild(s); }
+    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    menu.appendChild(b);
+  };
+  ekle('Boş dilekçe', 'başlık, taraflar ve imza', () => { taslakMenuKapat(); onBos(); });
+  for (const t of taslaklar) ekle(t.ad || '(adsız taslak)', '', () => onTaslak(t, menu));
+  document.body.appendChild(menu);
+  taslakMenuKonumla(menu, button);
+  setTimeout(() => document.addEventListener('mousedown', taslakMenuDisTik, true), 0);
+  return menu;
+}
+
+// Sayfadan doldurulamayan alanları menünün içinde sorar.
+function taslakEksikFormu(menu, taslak, eksikler, onceki, onIndir) {
+  menu.innerHTML = '';
+  const baslik = document.createElement('div');
+  baslik.className = 'lexudf-taslak-baslik';
+  baslik.textContent = taslak.ad || 'Taslak';
+  menu.appendChild(baslik);
+  const inputs = [];
+  for (const ad of eksikler) {
+    const l = document.createElement('label');
+    l.className = 'lexudf-taslak-etiket';
+    l.textContent = ad;
+    const i = document.createElement('input');
+    i.type = 'text';
+    i.className = 'lexudf-taslak-girdi';
+    i.value = (onceki && onceki[ad]) || '';
+    i.dataset.alan = ad;
+    i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') git(); if (e.key === 'Escape') taslakMenuKapat(); });
+    menu.appendChild(l); menu.appendChild(i); inputs.push(i);
+  }
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'lexudf-taslak-indir';
+  btn.textContent = 'UDF indir';
+  const git = () => {
+    const v = {};
+    for (const i of inputs) v[i.dataset.alan] = i.value.trim();
+    taslakMenuKapat();
+    onIndir(v);
+  };
+  btn.addEventListener('click', e => { e.stopPropagation(); git(); });
+  menu.appendChild(btn);
+  if (inputs[0]) setTimeout(() => inputs[0].focus(), 0);
+}
+
+async function generateTaslakUdf(taslak, data, profil, ekDegerler) {
+  const sayfa = taslakSayfaAlanlari(data, profil);
+  const degerler = { ...sayfa, ...(ekDegerler || {}) };
+  const dolu = taslakDoldur(taslak.metin, degerler);
+  const xml = taslakToXml(dolu, taslak.yaziTipi || CONFIG.FONT_DEFAULT);
+  const zipBytes = await createUdfZipBlob('content.xml', xml);
+  let ad = taslakDoldur(taslak.dosyaAdi || taslak.ad || 'Dilekce', degerler).replace(/\[[^\]]*\]/g, ' ');
+  ad = cleanPartForFilename(ad).slice(0, 120).replace(/_+$/, '') || 'Dilekce';
+  downloadUdfFile(zipBytes, ad + '.udf');
+  console.log('LexUDF Portal: taslaktan indirildi:', ad + '.udf');
+}
+
+// Düğme tıklaması: taslak yoksa doğrudan eski davranış; varsa menü.
+async function taslakAkisi(button, data, eskiDavranis) {
+  const { taslaklar, profil, degerler } = await taslakDepoOku();
+  if (!taslaklar.length) { await eskiDavranis(); return; }
+  hideTooltip();
+  taslakMenuGoster(button, taslaklar, eskiDavranis, (taslak, menu) => {
+    const sayfa = taslakSayfaAlanlari(data, profil);
+    const bilinen = new Set(Object.entries(sayfa).filter(([, v]) => v).map(([k]) => taslakNorm(k)));
+    const eksikler = taslakAlanlariListele(taslak.metin + '\n' + (taslak.dosyaAdi || ''))
+      .filter(a => !bilinen.has(taslakNorm(a)));
+    const indir = async (ek) => {
+      try {
+        if (ek && Object.keys(ek).length && chrome && chrome.storage && chrome.storage.local) {
+          const yeni = { ...degerler, [taslak.id]: { ...(degerler[taslak.id] || {}), ...ek } };
+          chrome.storage.local.set({ taslakDegerleri: yeni }).catch(() => {});
+        }
+        await generateTaslakUdf(taslak, data, profil, ek);
+      } catch (err) {
+        console.error('LexUDF Portal: taslak UDF hatası', err);
+        alert('Dilekçe oluşturulamadı: ' + err.message);
+      }
+    };
+    if (!eksikler.length) { taslakMenuKapat(); indir({}); return; }
+    taslakEksikFormu(menu, taslak, eksikler, degerler[taslak.id], indir);
+  });
+}
+
 // --- 10. DOM ENJEKSİYONU ---
 
 // Not: indir butonu sadece logolu (L rozeti) LexUDF butonudur; metin yok,
@@ -1134,11 +1415,15 @@ function checkAndInjectPopup() {
       try {
         const headerData = parseCaseHeader(titleContainer);
         const fullData = { ...headerData, ...updatedCache.partyData };
-        if (fullData.isCBS) {
-          await generateCbsUdfDocument(fullData);
-        } else {
-          await generateUdfDocument(fullData);
-        }
+        const eskiDavranis = async () => {
+          if (fullData.isCBS) {
+            await generateCbsUdfDocument(fullData);
+          } else {
+            await generateUdfDocument(fullData);
+          }
+        };
+        // Taslaklarım'da portal için işaretli taslak varsa önce menü açılır.
+        await taslakAkisi(downloadBtn, fullData, eskiDavranis);
       } catch (err) {
         console.error("İşlem sırasında hata:", err);
       } finally {

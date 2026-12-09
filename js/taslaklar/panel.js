@@ -9,6 +9,9 @@ import { HAZIR_TASLAKLAR } from './hazir.js';
 const KEY = 'kullaniciTaslaklari';
 const DEGER_KEY = 'taslakDegerleri';
 const OTOMATIK = new Set(Object.keys(otomatikAlanlar()).map(normalizeAlan));
+// Portal düğmesiyle indirirken açık dosyadan dolan alanlar (portal/content-uyap-sablon.js taslakSayfaAlanlari)
+const PORTAL_ALANLARI = new Set(['Makam', 'Mahkeme', 'Esas No', 'Dosya No', 'Soruşturma No', 'Müvekkil', 'Taraf Sıfatı',
+  'Karşı Taraf', 'Karşı Taraf Sıfatı', 'Unvan', 'Vekil Sıfatı'].map(normalizeAlan));
 const SIFAT_ONERILERI = ['DAVACI', 'DAVALI', 'ŞÜPHELİ', 'SANIK', 'MÜŞTEKİ', 'KATILAN', 'ALACAKLI', 'BORÇLU', 'İHTAR EDEN', 'BAŞVURUCU'];
 
 const $ = id => document.getElementById(id);
@@ -47,6 +50,8 @@ function yukle(t) {
   $('taslakAd').value = t ? t.ad : '';
   $('taslakDosyaAdi').value = t ? (t.dosyaAdi || '') : '';
   $('taslakMetin').value = t ? t.metin : '';
+  $('taslakPortal').checked = t ? t.portal !== false : true;
+  $('taslakYaziTipi').value = (t && t.yaziTipi) || 'Times New Roman';
   kirli = false;
   renderAlanlar();
 }
@@ -68,15 +73,16 @@ function renderAlanlar() {
   for (const ad of alanlar) {
     const n = normalizeAlan(ad);
     const lab = document.createElement('label');
-    lab.textContent = ad + (OTOMATIK.has(n) ? ' (otomatik)' : '');
+    lab.textContent = ad + (OTOMATIK.has(n) ? ' (otomatik)' : PORTAL_ALANLARI.has(n) ? ' (Portal\'da dosyadan gelir)' : '');
     const inp = document.createElement('input');
     inp.type = 'text';
     inp.dataset.alan = ad;
-    inp.value = onceki[n] ?? kayitli[ad] ?? (otoN.get(n) || '');
+    const vekilMi = n === 'vekil sifati';
+    inp.value = onceki[n] ?? kayitli[ad] ?? (otoN.get(n) || (vekilMi ? 'VEKİLİ' : ''));
     if (/sıfat/i.test(ad)) {
       const dl = document.createElement('datalist');
       dl.id = 'dl-' + n.replace(/[^a-z0-9]/g, '');
-      for (const s of SIFAT_ONERILERI) { const o = document.createElement('option'); o.value = s; dl.appendChild(o); }
+      for (const s of (vekilMi ? ['VEKİLİ', 'MÜDAFİ'] : SIFAT_ONERILERI)) { const o = document.createElement('option'); o.value = s; dl.appendChild(o); }
       inp.setAttribute('list', dl.id);
       kutu.appendChild(dl);
     }
@@ -104,7 +110,10 @@ async function kaydet(sessiz) {
   if (!metin.trim()) { msg('Taslak metni boş.', 'err'); return false; }
   let t = secili();
   if (!t) { t = { id: yeniId() }; taslaklar.push(t); }
-  Object.assign(t, { ad, dosyaAdi: $('taslakDosyaAdi').value.trim(), metin, guncelleme: Date.now() });
+  Object.assign(t, {
+    ad, dosyaAdi: $('taslakDosyaAdi').value.trim(), metin,
+    portal: $('taslakPortal').checked, yaziTipi: $('taslakYaziTipi').value, guncelleme: Date.now()
+  });
   try { await store.set({ [KEY]: taslaklar }); } catch (e) { console.error(e); msg('Taslak kaydedilemedi.', 'err'); return false; }
   renderListe(t.id);
   kirli = false;
@@ -161,7 +170,10 @@ async function iceAktar(file) {
     let n = 0;
     for (const g of gelen) {
       if (!g || typeof g.metin !== 'string' || typeof g.ad !== 'string') continue;
-      const t = { id: yeniId(), ad: g.ad.slice(0, 200), dosyaAdi: String(g.dosyaAdi || '').slice(0, 200), metin: g.metin.slice(0, 100000), guncelleme: Date.now() };
+      const t = {
+        id: yeniId(), ad: g.ad.slice(0, 200), dosyaAdi: String(g.dosyaAdi || '').slice(0, 200), metin: g.metin.slice(0, 100000),
+        portal: g.portal !== false, yaziTipi: g.yaziTipi === 'Cambria' ? 'Cambria' : 'Times New Roman', guncelleme: Date.now()
+      };
       taslaklar.push(t); n++;
     }
     await store.set({ [KEY]: taslaklar });
@@ -207,11 +219,14 @@ export async function initTaslaklar() {
   $('taslakMetin').addEventListener('input', metinDegisti);
   $('taslakDosyaAdi').addEventListener('input', metinDegisti);
   $('taslakAd').addEventListener('input', () => { kirli = true; });
+  $('taslakPortal').addEventListener('change', () => { kirli = true; });
+  $('taslakYaziTipi').addEventListener('change', () => { kirli = true; });
   $('taslakKaydet').addEventListener('click', () => kaydet(false));
   $('taslakIndir').addEventListener('click', indir);
 
   $('taslakYeni').addEventListener('click', () => {
-    const t = { id: yeniId(), ad: 'Yeni taslak', dosyaAdi: '[Mahkeme] [Esas No] Dilekce', metin: HAZIR_TASLAKLAR.find(x => x.id === 'hazir-bos').metin };
+    const bos = HAZIR_TASLAKLAR.find(x => x.id === 'hazir-bos');
+    const t = { id: yeniId(), ad: 'Yeni taslak', dosyaAdi: bos.dosyaAdi, metin: bos.metin, portal: true };
     taslaklar.push(t);
     renderListe(t.id); yukle(t); kirli = true;
     $('taslakAd').focus(); $('taslakAd').select();

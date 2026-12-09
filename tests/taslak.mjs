@@ -92,4 +92,81 @@ ok('popup.html: Taslaklarım öğeleri yerinde', () => {
   }
 });
 
-console.log(`\n✅ ${passed} taslak testi geçti`);
+
+// ---- Portal gömülü kopyası: aynı XML, doğru alan doldurma ----
+console.log('\nTaslaklarım — Portal düğmesi');
+const portalSrc = fs.readFileSync(new URL('../portal/content-uyap-sablon.js', import.meta.url), 'utf8');
+const fn = (name) => {
+  const i = portalSrc.indexOf('function ' + name + '(');
+  assert.ok(i >= 0, 'portalda yok: ' + name);
+  const j = portalSrc.indexOf('\n}\n', i);
+  return portalSrc.slice(i, j + 3);
+};
+const blok = portalSrc.slice(portalSrc.indexOf('// LEXUDF-TASLAK:BAŞ'), portalSrc.indexOf('// LEXUDF-TASLAK:BİT'));
+const cfg = portalSrc.slice(portalSrc.indexOf('const CONFIG = {'), portalSrc.indexOf('};', portalSrc.indexOf('const CONFIG = {')) + 2);
+const portal = new Function(
+  cfg + '\n' + ['sanitizeXmlText', 'udfTextLength', 'escapeCdata', 'escapeXmlAttr', 'udfAttrsToStr', 'createUdfDocument',
+    'normalizeText', 'isMudafiRole', 'decideUnvan', 'turkishUpper', 'taslakMakam', 'taslakSayfaAlanlari'].map(fn).join('\n') +
+  '\n' + blok + '\nreturn { taslakToXml, taslakDoldur, taslakAlanlariListele, taslakMakam, taslakSayfaAlanlari };'
+)();
+
+ok('portal ve panel aynı XML\'i üretir (hazır taslaklar + biçim örneği)', () => {
+  const ornek = '= BAŞLIK 😀\n@3 ADRES | x\n**k** *i* __a__ \\*y\\*\\\nalt\n- m\n>> sağ\n<< sol\n\nİMZA: Ad\n';
+  for (const metin of [ornek, ICRA, ...HAZIR_TASLAKLAR.map(t => t.metin)]) {
+    for (const font of ['Times New Roman', 'Cambria']) assert.equal(portal.taslakToXml(metin, font), markupToXml(metin, font));
+  }
+  assert.equal(portal.taslakToXml(ICRA, 'Times New Roman'), golden('icra_itiraz__varsayilan__times__normal.xml'));
+});
+
+ok('makam: mahkeme / başsavcılık / icra sonekleri', () => {
+  assert.equal(portal.taslakMakam('İstanbul 5. Asliye Hukuk Mahkemesi'), 'İSTANBUL 5. ASLİYE HUKUK MAHKEMESİNE');
+  assert.equal(portal.taslakMakam('Yalova Cumhuriyet Başsavcılığı'), 'YALOVA CUMHURİYET BAŞSAVCILIĞINA');
+  assert.equal(portal.taslakMakam('Yalova İcra Dairesi'), 'YALOVA İCRA DAİRESİNE');
+  assert.equal(portal.taslakMakam('Ankara 2. İcra Müdürlüğü'), 'ANKARA 2. İCRA MÜDÜRLÜĞÜNE');
+  assert.equal(portal.taslakMakam('İzmir Bölge Adliye Mahkemesi 3. Hukuk Dairesi'), 'İZMİR BÖLGE ADLİYE MAHKEMESİ 3. HUKUK DAİRESİNE');
+  assert.equal(portal.taslakMakam('Bursa Batı Mahkemesine'), 'BURSA BATI MAHKEMESİNE');
+  assert.equal(portal.taslakMakam(''), '');
+});
+
+ok('açık dosyadan alanlar: dava (vekil) ve ceza (müdafi)', () => {
+  const dava = portal.taslakSayfaAlanlari({
+    mahkeme: 'İstanbul 5. Asliye Hukuk Mahkemesi', dosya_no: '2025/123', tarih: '09.12.2026', avukat_adi: 'AYŞE YILMAZ',
+    muvekkiller: [{ rol: 'Davacı', adi: 'Ali Veli' }], karsi_taraflar: [{ rol: 'Davalı', adi: 'X A.Ş.' }], taraflar: []
+  }, { adSoyad: 'Ayşe Yılmaz', baro: 'İstanbul Barosu 1' });
+  assert.equal(dava['Makam'], 'İSTANBUL 5. ASLİYE HUKUK MAHKEMESİNE');
+  assert.equal(dava['Esas No'], '2025/123');
+  assert.equal(dava['Müvekkil'], 'ALİ VELİ');
+  assert.equal(dava['Taraf Sıfatı'], 'DAVACI');
+  assert.equal(dava['Karşı Taraf'], 'X A.Ş.');
+  assert.equal(dava['Vekil Sıfatı'], 'VEKİLİ');
+  assert.equal(dava['Avukat Adı'], 'Ayşe Yılmaz');
+  const ceza = portal.taslakSayfaAlanlari({
+    mahkeme: 'Yalova Cumhuriyet Başsavcılığı', dosya_no: '2026/55', tarih: '', avukat_adi: 'AYŞE YILMAZ',
+    muvekkiller: [{ rol: 'Şüpheli', adi: 'Cem Aydın' }], karsi_taraflar: [], taraflar: [], isCBS: true
+  }, {});
+  assert.equal(ceza['Vekil Sıfatı'], 'MÜDAFİ');
+  assert.equal(ceza['Avukat Adı'], 'AYŞE YILMAZ');
+  assert.equal(ceza['Soruşturma No'], '2026/55');
+  // "Tespit Edilemedi" alanı doldurmaz, kullanıcıya sorulur
+  const yok = portal.taslakSayfaAlanlari({ mahkeme: 'Tespit Edilemedi', dosya_no: 'Tespit Edilemedi' }, {});
+  assert.equal(yok['Makam'], ''); assert.equal(yok['Esas No'], '');
+});
+
+ok('hazır taslak portalda: yalnız sayfada olmayan alanlar sorulur', () => {
+  const sayfa = portal.taslakSayfaAlanlari({ mahkeme: 'A Mahkemesi', dosya_no: '1/2', tarih: '01.01.2026',
+    muvekkiller: [{ rol: 'Davacı', adi: 'B' }], karsi_taraflar: [], taraflar: [] }, { adSoyad: 'C' });
+  const bilinen = new Set(Object.entries(sayfa).filter(([, v]) => v).map(([k]) => k));
+  const sor = t => portal.taslakAlanlariListele(t.metin + '\n' + t.dosyaAdi).filter(a => !bilinen.has(a));
+  const h = id => HAZIR_TASLAKLAR.find(t => t.id === id);
+  assert.deepEqual(sor(h('hazir-erisim')), []);
+  assert.deepEqual(sor(h('hazir-mazeret')), ['Duruşma Tarihi', 'Duruşma Saati', 'Mazeret Nedeni']);
+  assert.deepEqual(sor(h('hazir-gerekceli')), ['Karar No']);
+});
+
+ok('portal: taslak yoksa eski indir davranışı, varsa menü', () => {
+  assert.ok(portalSrc.includes('await taslakAkisi(downloadBtn, fullData, eskiDavranis)'));
+  assert.ok(/if \(!taslaklar\.length\) \{ await eskiDavranis\(\); return; \}/.test(portalSrc));
+  assert.ok(portalSrc.includes("t.portal !== false"));
+});
+
+console.log(`\n✅ ${passed} taslak testi geçti (toplam)`);
