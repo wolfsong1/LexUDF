@@ -14,6 +14,13 @@ js/
     profiles.js           Çoklu avukat profili (chrome.storage.local — veri yalnızca cihazda)
     placeholders.js       [Köşeli Alan] işaretçilerini form değerleriyle doldurur
     utils.js              Dosya adı temizleme ve parça uzunluğu sınırlama
+    markup.js             "Taslaklarım" işaretli metni (= başlık, @ ETİKET | değer, ## bölüm, İMZA: …)
+                         -> createDocument paragrafları; [Alan] listeleme/doldurma. Claude "udf"
+                         becerisindeki udf.py ile aynı biçim ve aynı XML (tests/taslak.mjs).
+  taslaklar/
+    panel.js              "Taslaklarım" sekmesi: kullanıcı taslakları (chrome.storage.local
+                         `kullaniciTaslaklari`), alan formu, indirme, içe/dışa aktarma
+    hazir.js              Başlangıç taslakları (mazeret, erişim talebi, boş iskelet)
   templates/
     index.js              ŞABLON KAYIT DEFTERİ
     inceleme.js, yetkiBelgesi.js, cmkKayit.js, icraItiraz.js, gerekceliKarar.js, kesinlesme.js
@@ -31,6 +38,7 @@ scripts/
   smoke-test.mjs          Yayın paketini (zip) açıp bütünlüğünü doğrular
 tests/
   run.mjs                 Otomatik testler (npm test — Node 18+)
+  taslak.mjs              Taslaklarım / işaretli metin testleri (icra golden'ı bayt bayt yeniden üretir)
   golden.mjs, update-golden.mjs   Golden referans tanımı ve güncelleyici
   golden/                 UYAP-onaylı referans XML'ler
 releases/

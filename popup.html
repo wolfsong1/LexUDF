@@ -199,6 +199,23 @@
     margin-top: 2px;
     padding-top: 8px;
   }
+
+  /* Sekmeler: Matbu Şablonlar | Taslaklarım */
+  .tabs{ display:flex; gap:0; margin:0 0 12px; border:1px solid var(--border); border-radius:6px; overflow:hidden; }
+  .tabs button{ flex:1; padding:7px 6px; font-size:12px; font-weight:600; border:none; background:#fff; color:var(--muted); cursor:pointer; }
+  .tabs button + button{ border-left:1px solid var(--border); }
+  .tabs button.active{ background:var(--navy); color:#fff; }
+  .taslak-metin{ width:100%; padding:8px; font-size:11.5px; font-family:Consolas,"Courier New",monospace; border:1px solid var(--border); border-radius:5px; background:var(--bg); color:var(--text); resize:vertical; line-height:1.45; }
+  .btn-row .btn-light{ flex:1; padding:6px 4px; font-size:11.5px; border:1px solid var(--border); border-radius:5px; background:#fff; cursor:pointer; }
+  .btn-row .btn-light:hover{ background:var(--bg); }
+  .sozdizim{ font-size:11px; color:var(--muted); margin-top:6px; }
+  .sozdizim summary{ cursor:pointer; color:var(--navy); font-weight:600; }
+  .sozdizim code{ font-family:Consolas,monospace; background:var(--bg); padding:0 3px; border-radius:3px; color:var(--text); }
+  .sozdizim table{ border-collapse:collapse; margin-top:4px; width:100%; }
+  .sozdizim td{ padding:2px 4px; vertical-align:top; border-bottom:1px dashed var(--border); }
+  #taslakIndir{ width:100%; margin-top:12px; padding:10px; font-size:13px; font-weight:700; color:#fff; background:var(--navy); border:none; border-radius:6px; cursor:pointer; }
+  #taslakIndir:hover{ background:var(--navy-dark); }
+  #taslakIndir:disabled{ opacity:.6; cursor:default; }
 </style>
 </head>
 <body>
@@ -213,6 +230,13 @@
   <div class="body">
     <h1>UDF Dilekçe Hazırlama</h1>
     <hr class="rule">
+
+    <div class="tabs" role="tablist">
+      <button type="button" id="sekmeMatbu" class="active" role="tab">Matbu Şablonlar</button>
+      <button type="button" id="sekmeTaslak" role="tab">✏️ Taslaklarım</button>
+    </div>
+
+    <div id="matbuPanel">
 
     <label for="dilekceTuru">Dilekçe / Belge Şablonu</label>
     <select id="dilekceTuru">
@@ -426,6 +450,76 @@
 
     <button id="go">UDF Dosyasını İndir</button>
     <div class="msg" id="msg"></div>
+    </div><!-- /matbuPanel -->
+
+    <!-- TASLAKLARIM: kullanıcının serbestçe yazdığı dilekçeler -->
+    <div id="taslakPanel" style="display:none;">
+      <label for="taslakSecim">Taslak</label>
+      <select id="taslakSecim"></select>
+      <div class="btn-row">
+        <button type="button" class="btn-light" id="taslakYeni">➕ Yeni</button>
+        <button type="button" class="btn-light" id="taslakCogalt">⧉ Çoğalt</button>
+        <button type="button" class="btn-light" id="taslakSil">🗑 Sil</button>
+      </div>
+
+      <label for="taslakAd">Taslak adı</label>
+      <input type="text" id="taslakAd" placeholder="Mazeret Dilekçesi">
+
+      <label for="taslakDosyaAdi">Dosya adı</label>
+      <input type="text" id="taslakDosyaAdi" placeholder="[Mahkeme] [Esas No] Mazeret">
+      <div class="hint">[Alan] yazabilirsiniz; indirirken doldurulur.</div>
+
+      <label for="taslakMetin">Belge metni</label>
+      <textarea id="taslakMetin" class="taslak-metin" rows="16" spellcheck="true"></textarea>
+      <details class="sozdizim">
+        <summary>Yazım kuralları</summary>
+        <table>
+          <tr><td><code>= METİN</code></td><td>ortalı, kalın (mahkeme adı, başlık)</td></tr>
+          <tr><td><code>@ ETİKET | değer</code></td><td>"ETİKET : değer" satırı, etiket kalın</td></tr>
+          <tr><td><code>@ AÇIKLAMALAR |</code></td><td>yalnız etiket</td></tr>
+          <tr><td><code>## BAŞLIK</code></td><td>kalın, altı çizili bölüm başlığı</td></tr>
+          <tr><td>düz satır</td><td>iki yana yaslı, girintili paragraf</td></tr>
+          <tr><td>satır sonunda <code>\</code></td><td>paragraf içinde alt satıra geç</td></tr>
+          <tr><td><code>1. </code> / <code>- </code></td><td>girintili madde</td></tr>
+          <tr><td><code>&gt;&gt; metin</code></td><td>sağa yaslı</td></tr>
+          <tr><td><code>İMZA: Av. Ad Soyad</code></td><td>imza bloğu + "e-imzalıdır"</td></tr>
+          <tr><td>boş satır</td><td>araya boşluk</td></tr>
+          <tr><td><code>**kalın**</code> <code>*italik*</code> <code>__altı çizili__</code></td><td>satır içi biçim</td></tr>
+          <tr><td><code>[Esas No]</code></td><td>doldurulacak alan. Portal'da dosyadan gelenler: [Makam], [Mahkeme], [Esas No], [Soruşturma No], [Müvekkil], [Taraf Sıfatı], [Karşı Taraf], [Vekil Sıfatı]. Profilden: [Avukat Adı], [Baro Sicil], [Bugün]. Diğerleri indirirken sorulur.</td></tr>
+        </table>
+      </details>
+      <div class="checkbox-group" style="margin-top:10px;">
+        <input type="checkbox" id="taslakPortal" checked>
+        <label for="taslakPortal">UYAP Portal'daki LexUDF düğmesinde göster</label>
+      </div>
+      <div class="hint">İşaretliyse dosyayı Portal'da açıp LexUDF düğmesine bastığınızda bu taslak listede çıkar; [Makam], [Esas No], [Müvekkil] gibi alanlar dosyadan dolar.</div>
+      <div class="btn-row">
+        <button type="button" class="btn-save" id="taslakKaydet">Taslağı Kaydet</button>
+      </div>
+
+      <div class="section-title">Alanlar</div>
+      <div id="taslakAlanlar"></div>
+
+      <label for="taslakYaziTipi">Yazı Tipi</label>
+      <select id="taslakYaziTipi">
+        <option value="Times New Roman">Times New Roman</option>
+        <option value="Cambria">Cambria</option>
+      </select>
+
+      <button type="button" id="taslakIndir">UDF Dosyasını İndir</button>
+      <div class="msg" id="taslakMsg"></div>
+
+      <details class="sozdizim" style="margin-top:12px;">
+        <summary>Yedekle / geri yükle</summary>
+        <div class="btn-row">
+          <button type="button" class="btn-light" id="taslakDisa">Dışa aktar (.json)</button>
+          <button type="button" class="btn-light" id="taslakIce">İçe aktar</button>
+          <button type="button" class="btn-light" id="taslakHazir">Hazır taslakları geri ekle</button>
+        </div>
+        <input type="file" id="taslakIceDosya" accept=".json,application/json" style="display:none;">
+        <div class="hint">Taslaklar yalnız bu cihazda saklanır. Başka bilgisayara taşımak için dışa aktarın.</div>
+      </details>
+    </div>
 
     <!-- ALT BİLGİ KARTI: iletişim + imza -->
     <div class="site-footer">

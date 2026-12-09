@@ -5,6 +5,16 @@ sekmesinin içine LexUDF logo butonu ekler. Butona basınca mahkeme, dosya no,
 taraflar ve avukat adı sayfadan otomatik okunur, UDF dilekçe taslağı indirilir
 (CBS soruşturma dosyaları için kısaltılmış başlık + imza).
 
+## Taslaklarım menüsü
+
+Panelin "Taslaklarım" sekmesinde "Portal düğmesinde göster" işaretli taslak varsa düğmeye
+basınca bir menü açılır: "Boş dilekçe" (eski davranış) + taslaklar. Seçilen taslağın
+[Makam], [Esas No], [Müvekkil], [Taraf Sıfatı], [Vekil Sıfatı] vb. alanları açık dosyadan,
+[Avukat Adı] profilden dolar; sayfada olmayan alanlar menünün içinde sorulur. İşaretli taslak
+yoksa düğme eskisi gibi doğrudan indirir. İşaretli metin ayrıştırıcısı `js/core/markup.js`
+ile aynıdır (`// LEXUDF-TASLAK:BAŞ … BİT`); `tests/taslak.mjs` iki kopyanın aynı XML'i
+ürettiğini denetler.
+
 ## Dosyalar
 
 - `content-uyap-sablon.js` — modal izleme + UDF üretimi (tek dosya, sıfır bağımlılık)
